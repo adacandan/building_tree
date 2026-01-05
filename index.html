@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vocabulary Tree Game</title>
+    <!-- Tailwind CSS for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Shake animation for wrong matches */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+        }
+        .animate-shake {
+            animation: shake 0.4s ease-in-out;
+        }
+
+        /* Smooth transition for matched items */
+        .matched-node {
+            transform: scale(1.05);
+            background-color: #059669 !important; /* emerald-600 */
+            color: white !important;
+            border-color: #047857 !important;
+        }
+
+        /* Custom scrollbar for word pool */
+        .scrollbar-hide::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-emerald-50 text-slate-800 min-h-screen">
+
+    <div class="max-w-3xl mx-auto p-4 md:p-8 flex flex-col items-center">
+        <header class="text-center mb-10 w-full">
+            <h1 class="text-3xl md:text-5xl font-black text-emerald-800 mb-2 tracking-tight uppercase">Vocabulary Tree</h1>
+            <p class="text-emerald-600 font-medium italic text-sm md:text-lg">Match the synonyms to help the tree bloom!</p>
+        </header>
+
+        <!-- Main Tree Area -->
+        <div id="tree-container" class="relative w-full max-w-lg bg-white/60 rounded-[3rem] p-6 md:p-12 mb-48 shadow-2xl border border-emerald-100 overflow-hidden min-h-[900px]">
+            <!-- Trunk Decor -->
+            <div class="absolute left-1/2 bottom-0 -translate-x-1/2 w-10 md:w-16 h-full bg-gradient-to-t from-emerald-900/15 to-transparent rounded-t-full pointer-events-none"></div>
+            
+            <!-- Nodes list -->
+            <div id="tree-nodes" class="relative z-10 space-y-12">
+                <!-- Nodes will be injected here by JavaScript -->
+            </div>
+        </div>
+
+        <!-- Floating Word Selection Pool -->
+        <div id="pool-container" class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t-4 border-emerald-500 p-6 shadow-[0_-10px_30px_rgba(0,0,0,0.1)] z-50">
+            <div class="max-w-3xl mx-auto">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-xs font-black text-emerald-800 uppercase tracking-widest flex items-center gap-2">
+                        <span class="text-xl">🎒</span> WORD POOL
+                    </h3>
+                    <span id="remaining-count" class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-[10px] font-black uppercase">
+                        10 REMAINING
+                    </span>
+                </div>
+                <div id="word-pool" class="flex flex-wrap gap-2 justify-center max-h-[30vh] overflow-y-auto pb-4 scrollbar-hide">
+                    <!-- Synonyms will be injected here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Victory Modal -->
+        <div id="victory-modal" class="fixed inset-0 bg-emerald-950/90 hidden items-center justify-center p-6 z-[100] transition-opacity duration-500 opacity-0">
+            <div class="bg-white p-10 md:p-12 rounded-[3.5rem] text-center shadow-2xl max-w-sm w-full border-b-8 border-emerald-500">
+                <div class="text-7xl mb-6">🌳</div>
+                <h2 class="text-3xl md:text-4xl font-black text-emerald-900 mb-3 italic tracking-tight">Fantastic!</h2>
+                <p class="text-slate-500 font-medium mb-8 leading-relaxed">
+                    The tree is in full bloom! You have matched all the synonyms.
+                </p>
+                <button onclick="location.reload()" class="w-full bg-emerald-600 text-white py-5 rounded-3xl font-black hover:bg-emerald-700 transition-all shadow-xl active:scale-95 text-lg uppercase tracking-widest">
+                    RESTART GAME
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Game Configuration
+        const INITIAL_DATA = [
+            { word: "hard", synonym: "diligently" },
+            { word: "confidence", synonym: "trust" },
+            { word: "gradually", synonym: "step by step" },
+            { word: "seek", synonym: "look for" },
+            { word: "prevalent", synonym: "common" },
+            { word: "delay", synonym: "set back" },
+            { word: "take up", synonym: "start" },
+            { word: "reinforce", synonym: "strengthen" },
+            { word: "occasionally", synonym: "from time to time" },
+            { word: "many", synonym: "numerous" }
+        ];
+
+        let selectedSynonym = null;
+        let matches = {};
+        let pool = INITIAL_DATA.map(item => item.synonym);
+
+        // Utility: Shuffle Array
+        function shuffle(array) {
+            return array.sort(() => Math.random() - 0.5);
+        }
+
+        // Initialize Game
+        function init() {
+            pool = shuffle([...pool]);
+            renderTree();
+            renderPool();
+        }
+
+        // Render the Tree Nodes
+        function renderTree() {
+            const container = document.getElementById('tree-nodes');
+            container.innerHTML = '';
+
+            INITIAL_DATA.forEach((item, index) => {
+                const isMatched = matches[item.word];
+                const isEven = index % 2 === 0;
+                
+                const nodeHtml = `
+                    <div class="flex items-center w-full ${isEven ? 'flex-row' : 'flex-row-reverse'}">
+                        <div onclick="handleBranchClick('${item.word}', '${item.synonym}')" 
+                             id="node-${item.word}"
+                             class="relative flex flex-col w-[85%] md:w-[75%] p-4 rounded-2xl shadow-lg border-2 transition-all duration-300 bg-white border-emerald-100 hover:border-emerald-300 cursor-pointer ${isMatched ? 'matched-node' : ''}">
+                            
+                            <span class="text-[10px] font-bold uppercase tracking-widest mb-1 ${isMatched ? 'text-emerald-100' : 'text-emerald-300'}">
+                                ${isMatched ? 'MATCHED' : 'CORE WORD'}
+                            </span>
+                            <span class="text-base md:text-lg font-black leading-tight">${item.word}</span>
+                            
+                            <div class="mt-3 px-3 py-2 rounded-xl border-2 border-dashed flex items-center justify-center min-h-[48px] ${isMatched ? 'border-white/40 bg-white/20 font-bold' : 'border-slate-100 bg-slate-50 text-slate-300 text-[10px] font-bold uppercase'}">
+                                ${isMatched ? matches[item.word] : (selectedSynonym ? 'TAP TO MATCH' : '???')}
+                            </div>
+
+                            <!-- SVG Connector -->
+                            <svg class="absolute top-1/2 -translate-y-1/2 w-16 md:w-32 h-10 overflow-visible pointer-events-none opacity-20 ${isEven ? 'left-full ml-1' : 'right-full mr-1 scale-x-[-1]'}">
+                                <path d="M0 20 Q 30 0, 80 20" stroke="#4a2c2a" stroke-width="3" fill="none" stroke-linecap="round" />
+                            </svg>
+
+                            ${isMatched ? '<div class="absolute -top-5 ' + (isEven ? '-left-5' : '-right-5') + ' text-3xl md:text-4xl animate-bounce">🍃</div>' : ''}
+                        </div>
+                        <div class="flex-1 min-w-[10px]"></div>
+                    </div>
+                `;
+                container.insertAdjacentHTML('beforeend', nodeHtml);
+            });
+        }
+
+        // Render the Pool of Synonyms
+        function renderPool() {
+            const container = document.getElementById('word-pool');
+            const countLabel = document.getElementById('remaining-count');
+            
+            container.innerHTML = '';
+            countLabel.innerText = `${pool.length} REMAINING`;
+
+            if (pool.length === 0) {
+                document.getElementById('pool-container').classList.add('hidden');
+                checkWin();
+                return;
+            }
+
+            pool.forEach(word => {
+                const btn = document.createElement('button');
+                btn.innerText = word;
+                btn.className = `px-4 py-2.5 rounded-xl font-bold text-sm transition-all duration-200 active:scale-90 shadow-sm border-2 ${selectedSynonym === word ? 'bg-emerald-600 text-white shadow-xl ring-4 ring-emerald-200 -translate-y-1 border-emerald-600' : 'bg-white text-emerald-700 border-emerald-100 hover:border-emerald-500 hover:shadow-md'}`;
+                btn.onclick = () => selectWord(word);
+                container.appendChild(btn);
+            });
+        }
+
+        // Selection Logic
+        function selectWord(word) {
+            selectedSynonym = (selectedSynonym === word) ? null : word;
+            renderPool();
+            renderTree(); // Refresh instructions on nodes
+        }
+
+        // Matching Logic
+        function handleBranchClick(baseWord, correctSynonym) {
+            if (!selectedSynonym || matches[baseWord]) return;
+
+            const nodeElement = document.getElementById(`node-${baseWord}`);
+
+            if (selectedSynonym === correctSynonym) {
+                // SUCCESS
+                matches[baseWord] = selectedSynonym;
+                pool = pool.filter(w => w !== selectedSynonym);
+                selectedSynonym = null;
+                renderTree();
+                renderPool();
+                checkWin();
+            } else {
+                // FAILURE
+                nodeElement.classList.add('animate-shake', 'border-red-400', 'bg-red-50');
+                setTimeout(() => {
+                    nodeElement.classList.remove('animate-shake', 'border-red-400', 'bg-red-50');
+                }, 500);
+                selectedSynonym = null;
+                renderPool();
+                renderTree();
+            }
+        }
+
+        // Win Logic
+        function checkWin() {
+            if (Object.keys(matches).length === INITIAL_DATA.length) {
+                const modal = document.getElementById('victory-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                setTimeout(() => modal.classList.add('opacity-100'), 10);
+            }
+        }
+
+        // Start
+        window.onload = init;
+    </script>
+</body>
+</html>
